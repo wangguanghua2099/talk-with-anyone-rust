@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["crates/twa-audio", "crates/twa-protocol", "crates/twa-server"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/wangguanghua2099/talk-with-anyone-rust"
+
+[workspace.dependencies]
+twa-audio = { path = "crates/twa-audio", version = "0.1.0" }
+twa-protocol = { path = "crates/twa-protocol", version = "0.1.0" }

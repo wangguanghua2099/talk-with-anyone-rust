@@ -1,0 +1,20 @@
+[package]
+name = "twa-desktop"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Talk With Anyone 的 Tauri 桌面壳：只管进程与窗口，不改服务形态"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+# path 依赖 = 壳里调的就是这个仓的同一份 serve()，不存在"壳带的是另一份后端"这种漂移
+twa-server = { path = "../../crates/twa-server" }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+# 刻意不并进 `crates/` 那个 workspace：Tauri 的依赖树几百个 crate、发布节奏也和引擎不同，
+# 混在一起会让 `cargo test --workspace` 变成"每次跑测试都要过一遍壳"。
+# （同类 Tauri 桌面壳的 src-tauri 也是这个形态。）
+[workspace]

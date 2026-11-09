@@ -1,0 +1,54 @@
+# Rust 构建产物
+/target
+# 桌面壳刻意不是 workspace 成员，所以它的产物在另一个 target 下（几百个 crate、1.8GB 级，别让它进仓）。
+# `Cargo.lock` 反过来要提交：壳是**可执行程序**，锁文件是它的可复现构建的一部分。
+/desktop/src-tauri/target/
+/desktop/src-tauri/gen/
+
+# 编辑器与系统
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# 本地引擎与模型（体积大且来自第三方，不入库）
+/sidecars/
+/models/
+
+# ---- 运行期数据与隐私：永远不入库 ----
+# 这一组是 data_dir 的内容（会话、角色、配置、知识库、自定义音色、上传、证书、日志）。
+# 仓库里只放模板（`*.example.json` 那种合成值），真实值一律靠 .gitignore 挡住——
+# 注意 `config.json` 里含上游 API key、`cert.pem`/`key.pem` 是私钥、`custom_voices/` 是录音样本、
+# `conversations.db` 是真实对话内容，任何一个进了历史就再也拿不干净。
+/data/
+config.json
+conversations.db
+conversations.db-*
+characters.json
+*.pem
+*.key
+/uploads/
+/rag_data/
+/custom_voices/
+/logs/
+*.log
+.env
+
+# 前端只让三样进仓：`index.html`、`css/`、`js/`。
+# `static/` 根下那些 wav/mp3 全是运行期合成与诊断产物（`breeze_last.wav`、`current_audio.*`、
+# `tts_sentence_*.mp3`、`stream_diag*.wav`、`test_output.wav`），里面可能有真人念过的内容。
+/static/*.wav
+/static/*.mp3
+/static/*.ogg
+/static/*.m4a
+/static/*.flac
+/static/uploads/
+
+# 上行抓包产物（`TWA_UPLINK_DUMP` 写出来的原始麦克风音频）——涉隐私，别让它出现在任何仓库
+/uplink/
+uplink-*.wav
+
+# ---- 不公开的开发文档（2026-11-09 决定）----
+# 这两份是决策日记与事故记录：本机绝对路径、内网 IP、commit 账、错判更正都在里面。
+# 公开侧要读的契约，写在 docs/ 下那几份新文档里；这一份只在这台机器上存在。
+/docs/private/

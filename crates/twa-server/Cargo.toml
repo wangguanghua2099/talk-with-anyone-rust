@@ -1,0 +1,69 @@
+[package]
+name = "twa-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "talk-with-anyone voice backend: axum orchestration over C++ engine sidecars"
+
+# `lib` + `bin` 两个目标：监管层和 `serve()` 要能在**进程内**被调用（阶段 5 的桌面壳就是
+# 靠 path 依赖调 `twa_server::serve()`，见 `docs/ARCHITECTURE.md` 第 6 节），
+# 而只有 `[[bin]]` 的 crate 外面嵌不进来。`main.rs` 因此缩成薄壳。
+[lib]
+name = "twa_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "twa-server"
+path = "src/main.rs"
+
+[dependencies]
+# multipart：`POST /api/tts/custom-voices` 与后面的 `/api/stt/transcribe` 都要收文件
+# （axum 的 multipart feature 带进 `multer`；出站那份给 Breeze 注册音色用，是 reqwest 的 multipart）
+axum = { version = "0.8", features = ["macros", "ws", "multipart"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "sync", "time", "net", "io-util", "process"] }
+tokio-stream = "0.1"
+# ASR sidecar 的 WS realtime 客户端（VAD 边沿 + 转写都走它）
+tokio-tungstenite = "0.29"
+async-stream = "0.3"
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+# preserve_order 是必须的：/api/config 直接把 config.json 整个对象回给客户端，
+# Python 侧 json.load 保留键序，Rust 侧要是重排了键，对拍就永远有假差异。
+serde_json = { version = "1", features = ["preserve_order"] }
+tower-http = { version = "0.6", features = ["fs", "cors"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "multipart", "rustls-tls"] }
+# 入站 TLS。`rustls` 必须显式只带 `ring`：依赖树里 reqwest 与 axum-server 各会拉进一个 provider，
+# rustls 自动选不出来就**启动即 panic**（实测：证书在场时 `Could not automatically determine the
+# process-level CryptoProvider`）。`lib.rs` 里那句 `install_default()` 是同一件事的另一半。
+axum-server = { version = "0.8", features = ["tls-rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+# RAG 上传的 txt 常见 GBK/GB18030 编码（现役用 Python 的 "gb18030" 编解码器兜底）。
+# reqwest 已经把它带进依赖树了，这里只是提成直接依赖
+encoding_rs = "0.8"
+chrono = "0.4"
+regex = "1"
+fancy-regex = "0.14"
+base64 = "0.22"
+# 本进程 VAD（`TWA_VAD_INPROC=1` 才用）跑 silero 的 ONNX 推理。写法与版本都取自同类 `ort` + `load-dynamic` 用法的实测组合，
+# 关键点：`load-dynamic` 是**运行时 dlopen** onnxruntime.dll，
+# 构建期既不下载也不链接，所以"本机 GitHub 时有时无"这条风险对构建不构成影响。
+# 版本钉死 `=2.0.0-rc.11`：`silero-vad-rust 6.2.2` 那轮踩过"默认解析到 rc.12 与它自己的 ndarray 撞车"，
+# 而 2.0.0 正式版没在这台机器上验过（内部实测记录，不随源码发布）。
+# onnx 权重与 onnxruntime.dll **都不进本仓**（Silero 代码 MIT、权重另份条款；与 gguf 同一处理），
+# 运行时用 TWA_SILERO_ONNX / TWA_ORT_DLL 指过去。
+ort = { version = "=2.0.0-rc.11", default-features = false, features = ["load-dynamic"] }
+twa-audio.workspace = true
+# 下行事件名与一轮对话的合法顺序是代码级契约，帧构造直接用它
+twa-protocol.workspace = true
+
+[dev-dependencies]
+# 只给测试用：`Router` 是个 `Service`，`oneshot()` 这个扩展方法来自 tower。
+# 加它不是为了多依赖，而是为了让 `GET /` 这类"整条路由的行为"能在 cargo 测试里钉住
+# （以前只有真起一个服务才看得见，于是 `index()` 里那份重复的 data_dir 判据躲过了所有测试）。
+tower = { version = "0.5", features = ["util"] }
+
+# 引擎子进程的回收（engine_job.rs 的 Job Object）。版本与 feature 取自同机跑通的参照实现
+# 另一套 axum 编排 + 引擎子进程的实现用的是同一组参数，不是猜的。
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading"] }

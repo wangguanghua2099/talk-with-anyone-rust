@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "壳只需要开一个窗口：页面是后端自己发的那份 HTML/JS，它不调任何 Tauri API，所以权限只给 core 默认那一组。要加能力之前先想清楚——每加一条都是给局域网里那台浏览器同源页面的攻击面。",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

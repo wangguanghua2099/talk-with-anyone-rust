@@ -1,0 +1,42 @@
+# 持续集成：每次 push / 每个 PR，在干净的 Windows 虚拟机上跑主 workspace 的全部离线测试。
+#
+# 范围与判据（与 docs/BUILD-AND-RUN.md 第 10 节、AGENTS.md 一致）：
+#   1. cargo test --workspace            —— 必须 0 failed。全部离线：不需要网络、不需要任何引擎，
+#                                           所以 CI 虚拟机跑得动；3 条 #[ignore] 要外部素材，在这里自然跳过。
+#   2. cargo clippy --workspace --all-targets —— 不许出现 error 级命中（deny 级 lint 一命中命令就 exit 101，
+#                                           job 会红）。warning 级不作判据，所以不加 -D warnings。
+#   3. 故意不跑 cargo fmt --check：本仓按设计不是 fmt-clean（期望值表是一条一行的写法，
+#      格式化会拆成多行、人眼核不动），见 docs/BUILD-AND-RUN.md 第 10 节。
+#   4. 桌面壳（desktop/src-tauri）是另一个 workspace，刻意不进主 workspace 的测试路径，
+#      这里也不跑它——1000+ crate 的依赖树会把 CI 拖得很慢。
+#
+# 用 windows-latest 是有意的：本项目仅支持 Windows（引擎是 Windows 构建、子进程回收用 Job Object），
+# 在支持的平台上测试才算数。
+
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: cargo test + clippy (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # 缓存 ~/.cargo 与 target/：第二次起编译时间大幅下降
+      - uses: Swatinem/rust-cache@v2
+
+      - name: cargo test --workspace
+        run: cargo test --workspace
+
+      - name: cargo clippy --workspace --all-targets
+        run: cargo clippy --workspace --all-targets
