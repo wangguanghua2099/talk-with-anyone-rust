@@ -29,10 +29,16 @@ use crate::pyjson::{obj, py_str};
 /// 因为 `/ws/voice` 的 `server.ready.asr_engine` 报的就是它（`asr_ws::ENGINE_NAME`）。
 pub const ENGINES: [&str; 1] = [crate::asr_ws::ENGINE_NAME];
 
-/// 现役 `config.get("asr_engine", "sensevoice")` 与 `req.get("engine", "sensevoice")` 的默认值。
-/// **照抄**这个值，即使本进程不挂 funasr：`GET /api/asr/engines` 的 `current` 就是它，
-/// 而 `POST /api/asr/switch` 空对象时回的是 `{"status":"ok","engine":"sensevoice"}`。
-pub const FALLBACK_ENGINE: &str = "sensevoice";
+/// 本进程只挂载 sidecar，因此配置缺省时也必须落到真实存在的引擎。
+/// 旧 Python 配置里的 `sensevoice` 是进程内 FunASR 名，见 `normalize_engine_value`。
+pub const FALLBACK_ENGINE: &str = crate::asr_ws::ENGINE_NAME;
+
+fn normalize_engine_value(value: Value) -> Value {
+    match value {
+        Value::String(name) if name == "sensevoice" => Value::String(FALLBACK_ENGINE.to_string()),
+        other => other,
+    }
+}
 
 /// 现役 `routes/stt.py 第 63 行` 那句 `AppError("AUDIO_DECODE_FAILED", …, 400)` 的文案。
 pub const DECODE_FAILED_MESSAGE: &str = "无法解码音频，请确认格式为 wav/mp3/flac/ogg/m4a";
@@ -54,10 +60,12 @@ impl AsrState {
     /// 对应 `routes/voice.py 第 62 行` 建 `ASRManager({...})` 的那一刻。
     pub fn from_config(config: &Map<String, Value>) -> Self {
         Self {
-            current: config
-                .get("asr_engine")
-                .cloned()
-                .unwrap_or_else(|| Value::String(FALLBACK_ENGINE.to_string())),
+            current: normalize_engine_value(
+                config
+                    .get("asr_engine")
+                    .cloned()
+                    .unwrap_or_else(|| Value::String(FALLBACK_ENGINE.to_string())),
+            ),
             loaded: Vec::new(),
             device: config
                 .get("asr_device")
@@ -143,7 +151,7 @@ pub enum SwitchPlan {
 pub fn plan_switch(body: &Value) -> SwitchPlan {
     let default = || Value::String(FALLBACK_ENGINE.to_string());
     let engine = match body.as_object().and_then(|m| m.get("engine")) {
-        Some(v) => v.clone(),
+        Some(v) => normalize_engine_value(v.clone()),
         None => default(),
     };
     match &engine {
@@ -168,7 +176,9 @@ pub enum EnginePick {
 
 pub fn pick_engine(current: &Value) -> EnginePick {
     match current.as_str() {
-        Some(name) if is_known_engine(name) => EnginePick::Sidecar(name.to_string()),
+        Some(name) if name == FALLBACK_ENGINE || name == "sensevoice" => {
+            EnginePick::Sidecar(FALLBACK_ENGINE.to_string())
+        }
         _ => {
             let shown = py_str(current).unwrap_or_else(|| current.to_string());
             EnginePick::UnknownEngine(format!(
@@ -310,8 +320,11 @@ mod tests {
     fn state_seeds_from_config_verbatim() {
         let empty = Map::new();
         let st = AsrState::from_config(&empty);
-        assert_eq!(st.current, json!("sensevoice"), "没配 asr_engine 时现役退 sensevoice");
+        assert_eq!(st.current, json!("sensevoice-sidecar"), "没配 asr_engine 时退到唯一真实存在的引擎");
         assert_eq!(st.device, json!("cpu"), "routes/voice.py 传的第二层默认值是 cpu");
+
+        let legacy = json!({"asr_engine": "sensevoice"}).as_object().unwrap().clone();
+        assert_eq!(AsrState::from_config(&legacy).current, json!("sensevoice-sidecar"));
 
         let odd = json!({"asr_engine": 123, "asr_device": null}).as_object().unwrap().clone();
         let st = AsrState::from_config(&odd);
@@ -339,8 +352,9 @@ mod tests {
             plan_switch(&json!({"engine": "sensevoice-sidecar"})),
             SwitchPlan::Switch(json!("sensevoice-sidecar"))
         );
-        // 空对象 → 现役 `req.get("engine","sensevoice")` → 那个名字在现役表里、在 Rust 表里没有
-        assert_eq!(plan_switch(&json!({})), SwitchPlan::Unknown("未知引擎: sensevoice".into()));
+        // 空对象与旧 Python 引擎名都归一化到本进程唯一存在的 sidecar。
+        assert_eq!(plan_switch(&json!({})), SwitchPlan::Switch(json!("sensevoice-sidecar")));
+        assert_eq!(plan_switch(&json!({"engine": "sensevoice"})), SwitchPlan::Switch(json!("sensevoice-sidecar")));
         assert_eq!(plan_switch(&json!({"engine": null})), SwitchPlan::Unknown("未知引擎: None".into()));
         assert_eq!(plan_switch(&json!({"engine": true})), SwitchPlan::Unknown("未知引擎: True".into()));
         assert_eq!(plan_switch(&json!({"engine": 123})), SwitchPlan::Unknown("未知引擎: 123".into()));
@@ -355,17 +369,14 @@ mod tests {
         assert_eq!(plan_switch(&json!({"engine": [1, 2]})), SwitchPlan::Unhashable("list"));
         assert_eq!(plan_switch(&json!({"engine": {"a": 1}})), SwitchPlan::Unhashable("dict"));
         // body 不是对象时轮不到这里（路由先 422），但不能 panic
-        assert_eq!(plan_switch(&json!([1, 2])), SwitchPlan::Unknown("未知引擎: sensevoice".into()));
+        assert_eq!(plan_switch(&json!([1, 2])), SwitchPlan::Switch(json!("sensevoice-sidecar")));
     }
 
     /// 取引擎那一步的三条出路：sidecar、以及两种 500 文案。
     #[test]
     fn pick_engine_matches_the_manager_lookup() {
         assert_eq!(pick_engine(&json!("sensevoice-sidecar")), EnginePick::Sidecar("sensevoice-sidecar".into()));
-        assert_eq!(
-            pick_engine(&json!("sensevoice")),
-            EnginePick::UnknownEngine("未知的 ASR 引擎: sensevoice。可用引擎: ['sensevoice-sidecar']".into())
-        );
+        assert_eq!(pick_engine(&json!("sensevoice")), EnginePick::Sidecar("sensevoice-sidecar".into()));
         assert_eq!(
             pick_engine(&json!(123)),
             EnginePick::UnknownEngine("未知的 ASR 引擎: 123。可用引擎: ['sensevoice-sidecar']".into())

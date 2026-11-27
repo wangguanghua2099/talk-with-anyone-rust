@@ -38,11 +38,12 @@
   `current` 取第一次碰到 ASR 那一刻的配置值，`POST /api/asr/switch` **不写 config 文件**
   （与 `/api/tts/engine` 恰好相反，别顺手统一），`loaded_engines` 只在真的实例化过之后才多一项。
 - **为什么**：本实现的 ASR 全在 sidecar 里。切不过去就照实说"未知引擎"（回 **200 +
-  `{"status":"error","message":"未知引擎: …"}`，不是 400**）；默认值字符串仍照抄参照那支的名字。
-- **正常调用两侧一致**：**已拍板保持现状**。依据是四个前端对这三条端点**零引用**
-  （web 静态资源、Flutter 源码、两个固件都 grep 过）。一处已知的状态分岔没修：参照的
-  `/ws/voice` 会经过注册表、跑过语音会话后 `loaded_engines` 会多一项，本实现的 `/ws/voice`
-  走 sidecar 的 realtime 通道、不注册 → 混跑之后这条状态会分岔（闸门里 HTTP 用例覆盖不到 WS）。
+  `{"status":"error","message":"未知引擎: …"}`，不是 400**）。配置缺少 `asr_engine` 时默认
+  `sensevoice-sidecar`；旧 Python 配置显式写的 `sensevoice` 归一化到同一个 sidecar，
+  避免共享配置在 Rust/MoonBit 上直接 500。
+- **正常调用两侧一致**：注册表仍只有 sidecar 一项，这是已登记的架构差异；但缺省配置与旧引擎名
+  不再产生用户可见的 500。四个前端对这三条 ASR 管理端点仍零引用，Flutter 的按住说话走
+  `/api/stt/transcribe`，会复用到同一份进程内 ASR 状态。
 - **判据**：闸门 case `asr_registry`（豁免 `engines` / `available_engines` 一个键）+
   `asr_switch_flow`（三步标 `deviation: 2`）。
 
