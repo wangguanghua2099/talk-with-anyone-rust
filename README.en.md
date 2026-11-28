@@ -156,8 +156,8 @@ The shell runs the service in-process, loads the page from the backend itself, a
 
 ## FAQ
 
-**Q: The service is up, but read-aloud fails with 500 `voice 'women-cn1' is not a saved voice`?**
-The breeze engine ships with **no factory voices**, and when the engine's voice list is empty the implementation sends a default voice name — one that does not exist on your machine. Any of these fixes it: clone/register a voice in the web UI; `set BREEZE_VOICE=<your registered voice>`; `set BREEZE_VOICE=` (empty) → no voice name, engine-side voice design (produces sound, but the voice is invented on the fly and uncontrolled).
+**Q: What happens with a fresh Breeze install that has no saved voices?**
+Breeze ships with **no factory voices**. The server no longer assumes that `women-cn1` exists: when `BREEZE_VOICE` is unset, it sends an empty voice name and uses engine-side voice design, which invents an uncontrolled voice. For a deterministic voice, register a saved voice in the web UI or engine, then set `BREEZE_VOICE=<your registered voice>`. Unknown names still return the engine's 404.
 
 **Q: Can I change the port?**
 No. Both ESP32 firmwares compile 7862 into the image — changing the port means re-flashing firmware. During development you can run another port via `TWA_PORT`, but firmware acceptance must run against 7862.

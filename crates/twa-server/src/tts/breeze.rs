@@ -20,21 +20,15 @@ use crate::supervisor::{
     host_port, is_loopback, os, parent_dir, readiness_override, EngineSpec, DEFAULT_READY_BREEZE,
 };
 
-/// 现役 `breeze_engine.py` 的 `DEFAULT_VOICE`：白名单归一化最后那一档的兜底音色。
-/// 这里是**没有 `BREEZE_VOICE` 时**的那一份，真正取用的要走 `default_voice()`。
-pub const DEFAULT_VOICE: &str = "women-cn1";
+/// Breeze 没有出厂保存音色；未配置 `BREEZE_VOICE` 时使用空串，走 voice design。
+pub const DEFAULT_VOICE: &str = "";
 
-/// 兜底音色的**真正取法**，逐字照参照实现 `breeze_engine.py:19`：
-/// `DEFAULT_VOICE = os.environ.get("BREEZE_VOICE", "women-cn1")`。
+/// `BREEZE_VOICE` 的解析语义：
+/// - 没给 = 空串，不假设 `women-cn1` 等保存音色存在。
+/// - 给了就用，空串等于明确选择 voice design。
+/// - 不 trim、不校验名字存在与否，引擎侧负责返回真实错误。
 ///
-/// 三条都是参照的语义，不是我们选的：
-/// - **给了就用，哪怕给的是空串**。空串 = 不发音色名 = breeze 的 voice design 模式
-///   （实测 `voice:""` 回 200 出音频；Breeze 包内 `docs/voices.md` 第 80-82 行明说未知 id 是 404、**不会**静默退回 design）。
-///   这条正是"新装机器上没有 `women-cn1` 这把 saved voice"时唯一不用改代码的把手。
-/// - **不 trim**（Python 那句也不 trim）。
-/// - 变量名**没有 `TWA_` 前缀**，与上面 `BREEZE_SIDECAR` 同一族既成事实；改名等于让现网的配方起不来。
-///
-/// 参照是在 import 时读一次，所以这里也用 `OnceLock` 只读一次（进程内恒定，与现役同形）。
+/// 变量名没有 `TWA_` 前缀，与 `BREEZE_SIDECAR` 同族，保持既有部署配方兼容。
 pub fn default_voice() -> &'static str {
     static RESOLVED: OnceLock<&'static str> = OnceLock::new();
     RESOLVED.get_or_init(|| Box::leak(resolve_default_voice(std::env::var("BREEZE_VOICE").ok()).into_boxed_str()))
@@ -195,11 +189,10 @@ mod tests {
         move |key: &str| owned.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
     }
 
-    /// `BREEZE_VOICE` 的四档判据，逐档对着参照 `breeze_engine.py:19` 那句 `os.environ.get(...)`：
-    /// 没给才用常量；**给了就用，空串也算给了**（空串 = 不发 `voice` = breeze 的 voice design 模式）；
-    /// **不 trim**、不校验名字存在与否——参照也不做，多做得不到"与参照同形"。
+    /// `BREEZE_VOICE` 的五档判据：没给 = 空串；给了就用，空串也算明确选择 voice design；
+    /// 不 trim、不校验名字存在与否。
     #[test]
-    fn breeze_voice_env_matches_the_reference_semantics() {
+    fn breeze_voice_env_uses_empty_default_without_trimming() {
         let cases: [(&str, Option<&str>, &str); 5] = [
             ("没给这个变量", None, DEFAULT_VOICE),
             ("给空串（走 voice design）", Some(""), ""),
@@ -213,13 +206,11 @@ mod tests {
         }
     }
 
-    /// 兜底音色进了那张"缓存为空时合成给前端的表"之后，两条出路都要钉住：
-    /// 有默认音色 → 表里就那一个名字；`BREEZE_VOICE=""` → **给空列表**，不许编名字。
-    /// （`voice_list_of` 在 `tts/mod.rs`，它读的仍是常量那一份，所以这里只验语义形状。）
+    /// 没配 `BREEZE_VOICE` 与显式空串都表示不编造保存音色名。
     #[test]
     fn empty_env_voice_means_no_invented_name() {
         assert_eq!(resolve_default_voice(Some(String::new())), "");
-        assert_eq!(resolve_default_voice(None), "women-cn1");
+        assert_eq!(resolve_default_voice(None), "");
     }
 
     /// 流式那一条报文的**字段集合**（实测自 Breeze 包内 `docs/websocket.md` / `docs/server.md` 与录制件）。

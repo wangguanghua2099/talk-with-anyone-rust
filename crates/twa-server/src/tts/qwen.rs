@@ -345,9 +345,8 @@ mod tests {
     fn base_has_no_default_voice_to_invent() {
         assert_eq!((CFG.default_voice)(), "");
         assert!(voice_list_of(&CFG, Vec::new()).is_empty(), "空表就是空表");
-        // 同一份逻辑对 breeze 那张表仍然给默认音色（P1 的判据：缓存空时不许给空列表）。
-        // 这一行读的是 `BREEZE_VOICE` 没给时的那一份，所以期望值就是常量。
-        assert_eq!(voice_list_of(&breeze::CFG, Vec::new()), vec![breeze::DEFAULT_VOICE.to_string()]);
+        // Breeze 没有内置保存音色，空表必须保持为空，不能编一个名字。
+        assert!(voice_list_of(&breeze::CFG, Vec::new()).is_empty());
     }
 
     /// 引擎侧的音色名取注册表的 `name`，`name` 空才退 `id`（客户端传回的是 name，白名单要命中它）。

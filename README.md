@@ -153,8 +153,8 @@ target\release\twa-desktop.exe
 
 ## 常见问题
 
-**Q：服务起来了，但朗读报 500 `voice 'women-cn1' is not a saved voice`？**
-breeze 引擎**没有出厂音色**，而引擎音色表为空时实现会发一个默认音色名——那把音色在你的机器上不存在。三条出路任选：在网页端克隆/注册一把音色；`set BREEZE_VOICE=<你注册的音色名>`；`set BREEZE_VOICE=`（空值）→ 不发音色名、走引擎的 voice design（能出声，但音色由模型现编、不受控）。
+**Q：全新 Breeze 没有保存音色，朗读会怎样？**
+breeze 引擎**没有出厂音色**。本实现不再假设 `women-cn1` 存在：未配置 `BREEZE_VOICE` 时发送空音色名，走引擎的 voice design（音色由模型现编、不受控）。要固定音色，请先在网页端或引擎侧注册一把保存音色，再设置 `set BREEZE_VOICE=<你注册的音色名>`；未知名字仍由引擎返回 404。
 
 **Q：能改端口吗？**
 不能。两个 ESP32 固件把 7862 编译进了固件，改端口等于重刷固件。开发期可以临时用 `TWA_PORT` 跑别的端口，但固件验收必须回 7862。

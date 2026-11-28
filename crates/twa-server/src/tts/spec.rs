@@ -64,10 +64,9 @@ pub struct SidecarCfg {
     pub stream_extra_fields: &'static [SynthField],
     /// 整段那一支专有字段（breeze：`stream:false`；qwen：无）。
     pub non_stream_extra_fields: &'static [SynthField],
-    /// 白名单归一化最后那一档的兜底音色（breeze 是 `women-cn1`，可被 `BREEZE_VOICE` 覆盖，
-    /// 与参照 `breeze_engine.py:19` 同一条判据；qwen 的 `base` 没有内置说话人，是空串 = **没有默认音色可退**，
-    /// 宁给空列表也不许编一个不存在的音色名）。
-    /// 做成函数指针而不是字符串：参照那边这个值是在 import 时读环境变量算出来的，取早取晚都只算一次。
+    /// 白名单归一化最后那一档的兜底音色（breeze 默认空串 = voice design，可被 `BREEZE_VOICE` 覆盖；
+    /// qwen 的 `base` 没有内置说话人，也是空串 = **没有默认音色可退**，宁给空列表也不许编名字）。
+    /// 做成函数指针而不是字符串：环境变量在进程内只解析一次。
     pub default_voice: fn() -> &'static str,
     /// **引擎自己会不会把克隆音色存下来**。
     /// - breeze：会。`POST /v1/voices` 存成 `<name>.breeze` 落在它自己的 `voices/` 里，

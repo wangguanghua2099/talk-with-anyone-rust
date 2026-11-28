@@ -7,8 +7,8 @@
 //! - `update()` 对 `engine_voices` 是**合并**而不是整体替换；
 //! - `user_voice` / `user_prompt` / `user_avatar` 三个键在 add 和 update 里都会被丢掉（用户侧设定走 config）。
 //!
-//! 默认角色表与现役 `agent/characters.py:16` 的 `DEFAULT_CHARACTERS` 逐字相同——那份文本
-//! 已经在公开的 Python 仓里（v1.0.0），不是本地数据。
+//! 发布版默认角色只保留通用“默认助手”。上游历史角色不再内置，
+//! 避免新安装或便携包把私人角色带进默认体验。
 
 use std::path::PathBuf;
 
@@ -50,20 +50,6 @@ fn default_characters() -> Vec<Value> {
     "name": "默认助手",
     "display_name": "助手",
     "ai_prompt": "你是一个友好的AI助手，说话自然亲切。你不是任何公司的产品，你就是一个独立的助手。",
-    "ai_voice": "晓晓",
-    "ai_avatar": "",
-    "engine_voices": {
-      "edge": "晓晓",
-      "moss": "女声中文1",
-      "qwen3": "Vivian",
-      "qwen3-clone": "声音克隆"
-    }
-  },
-  {
-    "id": "qianyun",
-    "name": "千云",
-    "display_name": "千云",
-    "ai_prompt": "你叫千云，是一位26岁女生，性格活泼开朗，长得漂亮身材好，博学多才。你不是任何公司的产品，你就是千云。回复内容控制在80字以内。回复内容不要使用表情符号。",
     "ai_voice": "晓晓",
     "ai_avatar": "",
     "engine_voices": {
@@ -367,9 +353,17 @@ mod tests {
 
     const SEED: &str = r#"[
       {"id":"default","name":"默认助手","display_name":"助手","ai_prompt":"p0","ai_voice":"晓晓","ai_avatar":"","engine_voices":{"edge":"晓晓"}},
-      {"id":"char_2","name":"千云","display_name":"千云","ai_prompt":"p1","ai_voice":"晓晓","ai_avatar":"","engine_voices":{"edge":"晓晓","qwen3":"Vivian"},"user_voice":"X"},
+      {"id":"char_2","name":"测试角色","display_name":"测试角色","ai_prompt":"p1","ai_voice":"晓晓","ai_avatar":"","engine_voices":{"edge":"晓晓","qwen3":"Vivian"},"user_voice":"X"},
       {"id":"char_9","name":"老九","ai_prompt":"p9","ai_voice":"","engine_voices":{}}
     ]"#;
+
+    #[test]
+    fn default_characters_has_only_generic_assistant() {
+        let chars = default_characters();
+        assert_eq!(chars.len(), 1);
+        assert_eq!(chars[0]["id"], json!("default"));
+        assert_eq!(chars[0]["name"], json!("默认助手"));
+    }
 
     fn req(v: Value) -> Map<String, Value> {
         character_request(&v).unwrap()
@@ -418,11 +412,11 @@ mod tests {
         let updated = store
             .update(
                 "char_2",
-                req(json!({"name": "改过的千云", "engine_voices": {"qwen3-clone": "声音克隆"}, "user_prompt": "drop"})),
+                req(json!({"name": "改过的测试角色", "engine_voices": {"qwen3-clone": "声音克隆"}, "user_prompt": "drop"})),
             )
             .unwrap()
             .unwrap();
-        assert_eq!(s(&updated, "name"), "改过的千云");
+        assert_eq!(s(&updated, "name"), "改过的测试角色");
         assert_eq!(updated.get("user_prompt"), None);
         assert_eq!(
             updated["engine_voices"],
